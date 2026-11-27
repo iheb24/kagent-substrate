@@ -1,0 +1,44 @@
+controller:
+  substrateClientCertificate:
+    enabled: true
+  metrics:
+    enabled: true
+substrateWorkerPool:
+  create: true
+  workerImage: "ghcr.io/kagent-dev/substrate/ateworker-gvisor:v1.0.0"
+  template:
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: "2"
+        memory: 4Gi
+database:
+  postgres:
+    ownerConnectionStringSecretRef:
+      name: kagent-postgres-owner
+      key: ownerConnectionString
+    readWriteConnectionStringSecretRef:
+      name: kagent-postgres-readwrite
+      key: readWriteConnectionString
+    clientCertificate:
+      enabled: false
+config:
+  server:
+    grpcReflection: true
+    auth:
+      mode: insecure
+  database:
+    owner:
+      role: kagent_owner
+    readWrite:
+      role: kagent_readwrite
+    schema: kagent
+    vectorSchema: extensions
+    vectorEnabled: true
+  sessions:
+    idleTtl: 604800s
+  metrics:
+    bindAddress: ":8443"
+    secure: true

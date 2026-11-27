@@ -1,0 +1,9 @@
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata:
+  name: my-custom-mcp
+  namespace: kagent
+spec:
+  description: Demo MCP server exposing my_custom_tool (next allowed staging deploy window).
+  url: http://my-custom-mcp.kagent.svc.cluster.local:3000/mcp
+  protocol: STREAMABLE_HTTP

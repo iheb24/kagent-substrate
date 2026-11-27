@@ -1,0 +1,105 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: hashicorp/setup-terraform@v3
+      - uses: terraform-linters/setup-tflint@v4
+      - uses: aquasecurity/setup-trivy@v0.3.1
+      - name: Install shell/dockerfile/k8s lint toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y shellcheck shfmt
+          curl -sSfL -o /tmp/hadolint \
+            https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
+          sudo install /tmp/hadolint /usr/local/bin/hadolint
+          curl -sSfL \
+            https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin kubeconform
+      - name: Install pre-commit
+        run: pip install pre-commit
+      - name: Terraform init (validate needs provider schemas, no backend)
+        run: terraform -chdir=infra/environments/dev init -backend=false
+      - name: Run all pre-commit hooks
+        run: pre-commit run --all-files --show-diff-on-failure
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+
+  digest-pin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail on non-digest image references under k8s/
+        run: |
+          set -euo pipefail
+          if [ ! -d k8s ]; then
+            echo "no k8s/ manifests yet — skipping"
+            exit 0
+          fi
+          if grep -RInE '^\s*image:' k8s --include='*.yaml' --include='*.yml' | grep -v '@sha256:'; then
+            echo "::error::image references must be digest-pinned (@sha256:), tags are not allowed"
+            exit 1
+          fi
+          echo "all image references are digest-pinned"
+
+  render-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Install yq
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/yq https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_amd64
+          sudo install /tmp/yq /usr/local/bin/yq
+      - name: Install kagent CLI
+        run: curl -sSfL https://raw.githubusercontent.com/kagent-dev/kagent/refs/heads/main/scripts/get-kagent | bash -s -- --version v1.0.0
+      - name: Render charts with repo values
+        run: |
+          set -euo pipefail
+          helm template substrate-atelet \
+            oci://ghcr.io/kagent-dev/substrate/helm/substrate-atelet \
+            --version 1.0.0 -n ate-system \
+            -f k8s/kagent/substrate-atelet-values.yaml > /dev/null
+          helm template substrate \
+            oci://ghcr.io/kagent-dev/substrate/helm/substrate \
+            --version 1.0.0 -n ate-system \
+            -f k8s/kagent/substrate-values.yaml > /dev/null
+          helm template kagent \
+            oci://ghcr.io/kagent-dev/kagent/helm/kagent \
+            --version 1.0.0 -n kagent \
+            -f k8s/kagent/kagent-values.yaml > /dev/null
+      - name: Validate rendered controller config
+        run: |
+          set -euo pipefail
+          helm template kagent \
+            oci://ghcr.io/kagent-dev/kagent/helm/kagent \
+            --version 1.0.0 -n kagent \
+            -f k8s/kagent/kagent-values.yaml \
+            --show-only templates/controller-configmap.yaml \
+            | yq -r 'select(.kind == "ConfigMap") | .data."controller.yaml"' > controller.yaml
+          kagent config validate --component controller --config controller.yaml

@@ -1,0 +1,28 @@
+# Planning pack (working context, never committed — docs-scope rule)
+**planning/**
+
+# Terraform
+**/.terraform/*
+**.env**
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Python
+.venv/
+__pycache__/
+.ruff_cache/
+
+# IDE / OS
+.idea/
+.DS_Store

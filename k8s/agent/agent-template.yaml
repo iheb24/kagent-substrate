@@ -1,0 +1,29 @@
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  name: demo-agent-template
+  namespace: kagent
+spec:
+  modelConfig:
+    name: demo-model-config
+  systemPrompt: >-
+    You are a concise platform assistant for a Kubernetes demo cluster.
+    Use the attached skill when its description matches the request.
+    Prefer MCP tools for live cluster state; never invent pod or log data.
+  tools:
+    - mcp:
+        server:
+          kind: RemoteMCPServer
+          name: kagent-tool-server
+        tools:
+          - k8s_get_resources
+          - k8s_get_pod_logs
+    - mcp:
+        server:
+          kind: RemoteMCPServer
+          name: my-custom-mcp
+        requireApproval: true
+  skills:
+    - name: incident-checklist
+      source:
+        oci: REGION-docker.pkg.dev/PROJECT_ID/kagent/incident-checklist@sha256:0000000000000000000000000000000000000000000000000000000000000000

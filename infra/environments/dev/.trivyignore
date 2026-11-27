@@ -1,0 +1,4 @@
+# PoC posture: the GKE control plane uses a public endpoint restricted by
+# master authorized networks to a single operator IP (/32). A fully private
+# endpoint would require a bastion host; documented as hardening, not built.
+AVD-GCP-0053

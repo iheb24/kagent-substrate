@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-custom-mcp
+  namespace: kagent
+  labels:
+    app: my-custom-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: my-custom-mcp
+  template:
+    metadata:
+      labels:
+        app: my-custom-mcp
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp
+          image: REGION-docker.pkg.dev/PROJECT_ID/kagent/my-custom-mcp@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          ports:
+            - name: mcp
+              containerPort: 3000
+          env:
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            tcpSocket:
+              port: mcp
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: mcp
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3

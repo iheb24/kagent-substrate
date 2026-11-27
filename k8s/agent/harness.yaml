@@ -1,0 +1,16 @@
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: demo-harness
+  namespace: kagent
+spec:
+  kagent:
+    memory:
+      modelConfigRef:
+        name: embedding-model-config
+      ttlDays: 30
+  substrate:
+    workerPoolRef:
+      name: kagent-default
+    snapshotPolicy:
+      location: gs://PROJECT_ID-kagent-snapshots/kagent/

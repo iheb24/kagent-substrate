@@ -1,0 +1,22 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: exchange-8445-numeric-allow
+  namespace: ate-system
+spec:
+  podSelector:
+    matchLabels:
+      app: ate-api-server
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: atelet
+        - namespaceSelector:
+            matchLabels:
+              ate.dev/api-access: "true"
+      ports:
+        - port: 8445
+          protocol: TCP

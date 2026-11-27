@@ -1,0 +1,12 @@
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: embedding-model-config
+  namespace: kagent
+spec:
+  apiKeySecret: tei-embed-apikey
+  apiKeySecretKey: api-key
+  model: qwen3-embedding
+  provider: OpenAI
+  openAI:
+    baseUrl: http://tei-embed.kagent.svc.cluster.local:8080/v1

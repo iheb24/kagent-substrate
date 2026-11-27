@@ -1,0 +1,12 @@
+preview:
+  - PerTemplateSnapshotLocation
+  - GoldenEgressPolicy
+atelet:
+  imageCredentialProviderConfig: /etc/srv/kubernetes/cri_auth_config.yaml
+  imageCredentialProviderBinDir: /home/kubernetes/bin
+objectStore:
+  backend: gcs
+  endpoint: ""
+  region: ""
+  pathStyle: false
+  credentialsSecret: ""
