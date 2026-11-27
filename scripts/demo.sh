@@ -51,39 +51,70 @@ send_task() {
   a2a "${WORK_DIR}/req-${suffix}.json"
 }
 
-approve_all_pending() {
-  local taskfile="$1" taskid ctx
+resolve_pending() {
+  local taskfile="$1" taskid ctx ptype
   taskid="$(jq -r '.task.id' "${taskfile}")"
   ctx="$(jq -r '.task.contextId' "${taskfile}")"
-  jq -n --arg tenant "${KAGENT_NS}/${AGENT}" --arg mid "demo-approve-$(date +%s%N)" \
-    --arg task "${taskid}" --arg ctx "${ctx}" --arg uri "${HITL_URI}" \
-    --slurpfile t "${taskfile}" '
-    {
-      tenant: $tenant,
-      message: {
-        messageId: $mid,
-        role: "ROLE_USER",
-        taskId: $task,
-        contextId: $ctx,
-        extensions: [$uri],
-        metadata: {
-          ($uri): {
-            type: "tool_approval_response",
-            approvals: [$t[0].task.status.message.metadata[$uri].tools[] | {id: .id, approved: true}]
+  ptype="$(jq -r --arg uri "${HITL_URI}" '.task.status.message.metadata[$uri].type // empty' "${taskfile}")"
+  case "${ptype}" in
+    tool_approval_request)
+      jq -n --arg tenant "${KAGENT_NS}/${AGENT}" --arg mid "demo-approve-$(date +%s%N)" \
+        --arg task "${taskid}" --arg ctx "${ctx}" --arg uri "${HITL_URI}" \
+        --slurpfile t "${taskfile}" '
+        {
+          tenant: $tenant,
+          message: {
+            messageId: $mid,
+            role: "ROLE_USER",
+            taskId: $task,
+            contextId: $ctx,
+            extensions: [$uri],
+            metadata: {
+              ($uri): {
+                type: "tool_approval_response",
+                approvals: [$t[0].task.status.message.metadata[$uri].tools[] | {id: .id, approved: true}]
+              }
+            },
+            parts: [{text: "approved"}]
           }
-        },
-        parts: [{text: "approved"}]
-      }
-    }
-  ' >"${WORK_DIR}/approve.json"
-  a2a "${WORK_DIR}/approve.json"
+        }
+      ' >"${WORK_DIR}/pending.json"
+      ;;
+    ask_user_request)
+      jq -n --arg tenant "${KAGENT_NS}/${AGENT}" --arg mid "demo-answer-$(date +%s%N)" \
+        --arg task "${taskid}" --arg ctx "${ctx}" --arg uri "${HITL_URI}" \
+        --arg ans "Proceed with the information available to you in this cluster; assume the incident is on the checkout namespace if one exists, otherwise report that it is absent and continue with the checklist." \
+        --slurpfile t "${taskfile}" '
+        {
+          tenant: $tenant,
+          message: {
+            messageId: $mid,
+            role: "ROLE_USER",
+            taskId: $task,
+            contextId: $ctx,
+            extensions: [$uri],
+            metadata: {
+              ($uri): {
+                type: "ask_user_response",
+                id: $t[0].task.status.message.metadata[$uri].id,
+                answers: [$t[0].task.status.message.metadata[$uri].questions[] | {answer: [$ans]}]
+              }
+            },
+            parts: [{text: $ans}]
+          }
+        }
+      ' >"${WORK_DIR}/pending.json"
+      ;;
+    *) die "unsupported pause payload type: '${ptype:-none}'" ;;
+  esac
+  a2a "${WORK_DIR}/pending.json"
 }
 
 complete_turn() {
   local taskfile="$1" rounds=0 state
   state="$(jq -r '.task.status.state' "${taskfile}")"
   while [ "${state}" = "TASK_STATE_INPUT_REQUIRED" ] && [ "${rounds}" -lt 4 ]; do
-    approve_all_pending "${taskfile}" >"${taskfile}.next"
+    resolve_pending "${taskfile}" >"${taskfile}.next"
     mv "${taskfile}.next" "${taskfile}"
     state="$(jq -r '.task.status.state' "${taskfile}")"
     rounds=$((rounds + 1))

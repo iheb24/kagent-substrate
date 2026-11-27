@@ -54,7 +54,11 @@ window (`Friday, 10:00–16:00 UTC`, computed by `my_custom_tool`).
 > The model is nondeterministic: it can answer the question without calling
 > the approval-gated tool. In that case the script retries once with a more
 > directive prompt, and fails rather than passing silently if the HITL path is
-> still not exercised.
+> still not exercised. Pauses also come in two shapes — `tool_approval_request`
+> (approve the pending calls) and `ask_user_request` (the agent asks a
+> clarifying question, e.g. which namespace is affected). `demo.sh` answers
+> both: approvals with `tool_approval_response`, questions with a canned
+> "proceed with the information available in this cluster" answer.
 >
 > Approving is an A2A concern: the `kagent` CLI cannot do it (it does not
 > request the HITL extension). Clients must send the
