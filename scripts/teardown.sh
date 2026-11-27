@@ -59,4 +59,4 @@ echo "-- service accounts:"
 gcloud iam service-accounts list --project="${PROJECT_ID}" --format='value(email)' | grep kagent || true
 
 log "done"
-echo "note: terraform state remains at gs://project-tf-states/kagent-substrate/ (KBs, no billing impact)"
+echo "note: terraform state remains at gs://<your-state-bucket>/kagent-substrate/ (KBs, no billing impact)"

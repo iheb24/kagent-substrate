@@ -49,7 +49,9 @@ pre-commit run --all-files
 │   └── environments/dev/      # Terraform: VPC/NAT, minimal GKE cluster (zero GPU), snapshot bucket, IAM
 ├── k8s/
 │   ├── kagent/                # Helm values (substrate, kagent, memory)
+│   ├── substrate/             # exchange port NetworkPolicy workaround
 │   ├── postgres/              # pgvector database manifests
+│   ├── embeddings/            # in-cluster TEI embedding service
 │   ├── agent/                 # Harness, AgentTemplate, Agent, ModelConfigs, RemoteMCPServer
 │   └── mcp-server/            # Deployment + Service for the custom MCP server
 ├── mcp-server/                # custom MCP server source + Dockerfile
@@ -57,7 +59,9 @@ pre-commit run --all-files
 ├── scripts/
 │   ├── install.sh             # ordered install: identity pools → db → substrate → kagent
 │   ├── publish-images.sh      # build + push, prints digests
-│   └── demo.sh                # executable acceptance walkthrough
+│   ├── apply-agent.sh         # deploy TEI, custom MCP server, and agent resources
+│   ├── demo.sh                # executable acceptance walkthrough
+│   └── teardown.sh            # destroy infra, Artifact Registry repo, and billing audit
 └── docs/
     ├── setup.md               # deployment guide
     └── usage.md               # demo walkthrough + day-2 ops
