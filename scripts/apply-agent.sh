@@ -44,10 +44,58 @@ kubectl apply -f "${REPO_ROOT}/k8s/embeddings/"
 log "custom MCP server"
 kubectl apply -f "${REPO_ROOT}/k8s/mcp-server/"
 
+log "vllm-gke upstream wiring"
+VLLM_PORT="${VLLM_PORT:-80}"
+if [ -n "${VLLM_BASE_URL:-}" ]; then
+  echo "using explicit VLLM_BASE_URL=${VLLM_BASE_URL}"
+else
+  if [ -z "${VLLM_LB_IP:-}" ]; then
+    VLLM_LB_IP="$(kubectl get endpointslice vllm-upstream-1 -n "${KAGENT_NS}" \
+      -o jsonpath='{.endpoints[0].addresses[0]}' 2>/dev/null || true)"
+  fi
+  [ -n "${VLLM_LB_IP:-}" ] \
+    || die "set VLLM_LB_IP (from './scripts/vllm-gpu.sh expose') or VLLM_BASE_URL before applying agent resources"
+  echo "wiring vllm-upstream.${KAGENT_NS}.svc.cluster.local:${VLLM_PORT} -> ${VLLM_LB_IP}:${VLLM_PORT}"
+  kubectl apply -f - <<EOF
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-upstream
+  namespace: ${KAGENT_NS}
+spec:
+  ports:
+    - name: http
+      protocol: TCP
+      port: ${VLLM_PORT}
+      targetPort: ${VLLM_PORT}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: vllm-upstream-1
+  namespace: ${KAGENT_NS}
+  labels:
+    kubernetes.io/service-name: vllm-upstream
+addressType: IPv4
+ports:
+  - name: http
+    protocol: TCP
+    port: ${VLLM_PORT}
+endpoints:
+  - addresses:
+      - "${VLLM_LB_IP}"
+EOF
+fi
+
 log "agent resources"
 sed "s|gs://PROJECT_ID-kagent-snapshots/kagent/|gs://${SNAPSHOT_BUCKET}/kagent/|" \
   "${REPO_ROOT}/k8s/agent/harness.yaml" | kubectl apply -f -
-kubectl apply -f "${REPO_ROOT}/k8s/agent/model-config.yaml"
+if [ -n "${VLLM_BASE_URL:-}" ]; then
+  sed "s|http://vllm-upstream.kagent.svc.cluster.local/v1|${VLLM_BASE_URL}|" \
+    "${REPO_ROOT}/k8s/agent/model-config.yaml" | kubectl apply -f -
+else
+  kubectl apply -f "${REPO_ROOT}/k8s/agent/model-config.yaml"
+fi
 kubectl apply -f "${REPO_ROOT}/k8s/agent/embedding-model-config.yaml"
 kubectl apply -f "${REPO_ROOT}/k8s/agent/remote-mcp-server.yaml"
 kubectl apply -f "${REPO_ROOT}/k8s/agent/agent-template.yaml"

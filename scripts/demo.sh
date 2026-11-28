@@ -6,10 +6,23 @@ AGENT="demo-agent"
 HITL_URI="https://kagent.dev/extensions/hitl/v1"
 PF_PORT="${PF_PORT:-8083}"
 DEMO_USER="${DEMO_USER:-demo-$(date +%s)@kagent.dev}"
+MANAGE_GPU=false
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [ "${1:-}" = "--manage-gpu" ]; then
+  MANAGE_GPU=true
+fi
 
 WORK_DIR="$(mktemp -d)"
 pf_pid=""
-trap '[ -n "${pf_pid}" ] && kill "${pf_pid}" 2>/dev/null || true; rm -rf "${WORK_DIR}"' EXIT
+cleanup() {
+  [ -n "${pf_pid}" ] && kill "${pf_pid}" 2>/dev/null || true
+  rm -rf "${WORK_DIR}"
+  if [ "${MANAGE_GPU}" = "true" ]; then
+    "${REPO_ROOT}/scripts/vllm-gpu.sh" sleep || true
+  fi
+}
+trap cleanup EXIT
 
 log() { printf '\n== %s ==\n' "$*"; }
 die() {
@@ -21,6 +34,11 @@ for cmd in kubectl grpcurl jq; do
   command -v "${cmd}" >/dev/null 2>&1 || die "required tool '${cmd}' not found in PATH"
 done
 kubectl cluster-info >/dev/null 2>&1 || die "no reachable cluster in the current kubeconfig context"
+
+if [ "${MANAGE_GPU}" = "true" ]; then
+  log "waking vllm-gke GPU tier (KEDA HTTPScaledObject min=1)"
+  "${REPO_ROOT}/scripts/vllm-gpu.sh" wake
+fi
 
 log "port-forward kagent-controller :${PF_PORT}"
 kubectl port-forward -n "${KAGENT_NS}" svc/kagent-controller "${PF_PORT}:8083" >/dev/null 2>&1 &
@@ -208,7 +226,7 @@ if [ -z "${env_dump}" ]; then
     -o json | jq -r '[.spec.containers[].env[]? | "\(.name)=\(.value // "")"] | .[]')"
 fi
 [ -n "${env_dump}" ] || die "could not inspect the worker environment at all"
-if echo "${env_dump}" | grep -qiE 'openai|api_key|kimi|secret'; then
+if echo "${env_dump}" | grep -qiE 'openai|api_key|kimi|vllm|secret'; then
   die "model credential visible in the worker environment"
 fi
 echo "no model credentials in the Actor environment (injection happens at atenet-egress)"

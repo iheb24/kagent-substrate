@@ -17,6 +17,14 @@ command -v terraform >/dev/null 2>&1 || {
   exit 1
 }
 
+log "vllm-gke cleanup (lock gateway and re-enable GPU scale-to-zero if reachable)"
+if "${REPO_ROOT}/scripts/vllm-gpu.sh" status >/dev/null 2>&1; then
+  "${REPO_ROOT}/scripts/vllm-gpu.sh" sleep || true
+  "${REPO_ROOT}/scripts/vllm-gpu.sh" lock || true
+else
+  echo "vllm-cluster context not reachable, skipping (run './scripts/vllm-gpu.sh sleep && ./scripts/vllm-gpu.sh lock' if still deployed)"
+fi
+
 log "telemetry debug stack (otel collector)"
 if kubectl get namespace telemetry >/dev/null 2>&1; then
   helm uninstall otel-collector -n telemetry 2>/dev/null || true

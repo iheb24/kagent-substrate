@@ -1,12 +1,20 @@
 # Usage — the guided demo
 
 The PoC proves six first-class capabilities of the kagent + Agent Substrate
-runtime. `scripts/demo.sh` exercises all of them against the live cluster in
-one command and exits non-zero on the first failure:
+runtime backed by [vllm-gke](https://github.com/iheb24/vllm-gke). Because
+`vllm-gke` scales its L4 GPU node to zero after 5 minutes idle, wake and pin
+the KEDA `HTTPScaledObject` (`min=1`) before running the walkthrough, then
+release it back to scale-to-zero (`min=0`) when done:
 
 ```bash
+./scripts/vllm-gpu.sh wake
 ./scripts/demo.sh
+./scripts/vllm-gpu.sh sleep
 ```
+
+You can also run `./scripts/demo.sh --manage-gpu` to wake the GPU on start and
+re-enable scale-to-zero automatically on exit. `scripts/demo.sh` exits non-zero
+on the first failure.
 
 The script port-forwards the controller (`svc/kagent-controller:8083`) and
 drives the agent over the A2A API with `grpcurl`, under a fresh demo user per
@@ -120,15 +128,15 @@ operation (below).
 
 What you should see: Actors `RUNNING` during a turn and `SUSPENDED` between
 turns, snapshots under the GCS bucket, and zero matches for
-`openai|api_key|kimi|secret` in the worker pod environment.
+`openai|api_key|kimi|vllm|secret` in the worker pod environment.
 
 ## Day-2 operations
 
-### Rotate the model API key
+### Rotate the `vllm-gke` API key
 
 ```bash
-kubectl create secret generic kagent-openai -n kagent \
-  --from-literal=OPENAI_API_KEY="<new-key>" --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic vllm-api-key -n kagent \
+  --from-literal=VLLM_API_KEY="<new-key>" --dry-run=client -o yaml | kubectl apply -f -
 kubectl rollout restart deployment/atenet-egress -n ate-system
 ```
 

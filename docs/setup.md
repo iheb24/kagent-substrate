@@ -1,8 +1,11 @@
-# Setup & deployment
+# Setup & deployment (`vllm-gke` branch)
 
-Deploy the whole PoC from this repository: a minimal GKE cluster, kagent 1.0 +
-Agent Substrate, and the demo workloads. A GCP project and a model API key are
-the only external requirements.
+Deploy the end-to-end self-hosted stack: a minimal CPU-only GKE cluster running
+kagent 1.0 + Agent Substrate, wired to your own self-hosted inference cluster
+deployed from [vllm-gke](https://github.com/iheb24/vllm-gke).
+
+Prefer to run without a GPU cluster? Use the `main` branch instead, which
+points `ModelConfig` at an external OpenAI-compatible API key.
 
 > **Warning: the kagent controller gRPC API (port 8083) and the Agent Substrate
 > APIs must never be exposed publicly.** This installation keeps the controller
@@ -33,9 +36,10 @@ the only external requirements.
 - `gcloud auth application-default login` done (Terraform uses ADC).
 - A GCP project with the Compute, GKE, IAM, Storage, Artifact Registry, and
   Cloud Build APIs enabled.
-- A model API key (the PoC was validated with a
-  [Kimi Code](https://www.kimi.com/code/docs/en/) key; any OpenAI-compatible
-  provider works by editing `k8s/agent/model-config.yaml`).
+- A deployed [vllm-gke](https://github.com/iheb24/vllm-gke) cluster (with tool
+  calling enabled on the vLLM chart and its `vllm-api-key` value ready), plus
+  its kubeconfig context available locally (`VLLM_KUBE_CONTEXT` if not named
+  `*_vllm-cluster`).
 
 ## 1. Infrastructure (cluster, network, bucket, IAM)
 
@@ -48,11 +52,23 @@ terraform init \
 terraform apply
 ```
 
-Creates: VPC + Cloud NAT, a zonal GKE cluster (zero GPU, private nodes,
-authorized networks limited to your IP, Workload Identity), the snapshot
-bucket, and the service accounts. ~10 minutes.
+Creates: VPC + Cloud NAT with a **static external NAT IP** (`nat_ip` output), a
+zonal GKE cluster (zero GPU, private nodes, authorized networks limited to your
+IP, Workload Identity), the snapshot bucket, and the service accounts. ~10
+minutes.
 
-## 2. Demo images
+## 2. Expose `vllm-gke` exclusively to this cluster
+
+```bash
+./scripts/vllm-gpu.sh expose
+```
+
+Reads `nat_ip` from Terraform and patches `vllm-gke`'s `EnvoyProxy/semantic-router`
+to a `LoadBalancer` with `loadBalancerSourceRanges` locked strictly to
+`<nat_ip>/32` (pass extra CIDRs as arguments if you also want local `curl`
+access). Note the printed `VLLM_LB_IP` value for step 5.
+
+## 3. Demo images
 
 ```bash
 export PROJECT_ID=<your-gcp-project>
@@ -64,9 +80,10 @@ local Docker needed), pushes them to Artifact Registry, and pins the resulting
 digests into `k8s/mcp-server/deployment.yaml` and
 `k8s/agent/agent-template.yaml`. Re-run it whenever either source changes.
 
-## 3. Platform install
+## 4. Platform install
 
 ```bash
+export VLLM_API_KEY=<your-vllm-api-key>
 ./scripts/install.sh
 ```
 
@@ -77,20 +94,29 @@ PodCertificate controller → database roles/schemas and
 `substrate` (+ Workload Identity annotations and the exchange NetworkPolicy
 workaround) → kagent.
 
-Secrets are generated at install time and never stored in git. The model key
-is read from `OPENAI_API_KEY`, or from a gitignored `.env` file containing the
-bare key when the variable is unset.
+Secrets are generated at install time and never stored in git. The `vllm-gke`
+API key is read from `VLLM_API_KEY`, or from a gitignored `.env` file
+containing the bare key when the variable is unset, and stored in Secret
+`vllm-api-key`.
 
-## 4. Demo workloads
+## 5. Demo workloads
 
 ```bash
+export VLLM_LB_IP=<ip-printed-in-step-2>
 ./scripts/apply-agent.sh
 ```
 
-Deploys the TEI embedding server and the custom MCP server, then applies the
-ModelConfigs, RemoteMCPServer, Harness (long-term memory on), AgentTemplate,
-and Agent. The snapshot bucket name is substituted from the Terraform output,
-so no project-specific value is committed.
+Wires an in-cluster `Service` (`vllm-upstream.kagent.svc.cluster.local`) and
+`EndpointSlice` pointing to `VLLM_LB_IP` so Agent Substrate's `atenet-egress`
+routes to `vllm-gke` by hostname (Substrate egress policies reject raw IP
+origins). If you have your own DNS name in front of `vllm-gke`, set
+`VLLM_BASE_URL` instead.
+
+Then deploys the TEI embedding server and the custom MCP server, and applies
+the ModelConfigs (`Qwen/Qwen2.5-Coder-14B-Instruct-AWQ` on `vllm-gke`),
+RemoteMCPServer, Harness (long-term memory on), AgentTemplate, and Agent. The
+snapshot bucket name is substituted from the Terraform output, so no
+project-specific value is committed.
 
 The Agent is ready when all its conditions are true:
 
@@ -103,22 +129,31 @@ kubectl get agent demo-agent -n kagent \
 expected while the golden snapshot is built. See `docs/usage.md` if it
 persists.
 
-## 5. The demo
+## 6. The demo (with KEDA GPU wake/sleep)
+
+`vllm-gke` scales its L4 GPU node to zero when idle. Pin the GPU up before the
+demo so KEDA does not scale it down mid-walkthrough, then hand control back
+afterward:
 
 ```bash
+./scripts/vllm-gpu.sh wake
 ./scripts/demo.sh
+./scripts/vllm-gpu.sh sleep
 ```
 
-Executable acceptance walkthrough — see `docs/usage.md` for a guided,
-step-by-step description of what it does and what you should see.
+Or let `demo.sh` handle both automatically (`./scripts/demo.sh --manage-gpu`).
+See `docs/usage.md` for a guided, step-by-step description of what it does and
+what you should see.
 
-## 6. Teardown
+## 7. Teardown
 
 ```bash
 ./scripts/teardown.sh
 ```
 
-Destroys everything created above (terraform destroy, Artifact Registry repo,
+Re-enables scale-to-zero and locks the `vllm-gke` Envoy Gateway back to
+`ClusterIP` (when the `vllm-cluster` context is reachable), then destroys
+everything created above (terraform destroy, Artifact Registry repo,
 kubeconfig entries) and prints a billing audit. Persistent disks created from
 PVCs are not covered by terraform state — the audit lists remaining disks with
 creation dates so you can delete any orphan.

@@ -203,17 +203,17 @@ kubectl annotate sa atelet ate-api-server -n "${ATE_NS}" \
 log "exchange network policy (chart named-port gap workaround)"
 kubectl apply -f "${REPO_ROOT}/k8s/substrate/networkpolicy-exchange.yaml"
 
-log "model provider secret"
-if ! kubectl get secret kagent-openai -n "${KAGENT_NS}" >/dev/null 2>&1; then
-  if [ -z "${OPENAI_API_KEY:-}" ] && [ -f "${REPO_ROOT}/.env" ]; then
-    OPENAI_API_KEY="$(tr -d '[:space:]' <"${REPO_ROOT}/.env")"
-    echo "model key read from the gitignored .env file"
+log "model provider secret (vllm-gke API key)"
+if ! kubectl get secret vllm-api-key -n "${KAGENT_NS}" >/dev/null 2>&1; then
+  if [ -z "${VLLM_API_KEY:-}" ] && [ -f "${REPO_ROOT}/.env" ]; then
+    VLLM_API_KEY="$(tr -d '[:space:]' <"${REPO_ROOT}/.env")"
+    echo "vllm API key read from the gitignored .env file"
   fi
-  [ -n "${OPENAI_API_KEY:-}" ] \
-    || die "secret kagent-openai not found in ${KAGENT_NS} and OPENAI_API_KEY is unset;
-    export OPENAI_API_KEY, add a .env file, or create the secret first"
-  kubectl create secret generic kagent-openai -n "${KAGENT_NS}" \
-    --from-literal=OPENAI_API_KEY="${OPENAI_API_KEY}"
+  [ -n "${VLLM_API_KEY:-}" ] \
+    || die "secret vllm-api-key not found in ${KAGENT_NS} and VLLM_API_KEY is unset;
+    export VLLM_API_KEY, add a .env file, or create the secret first"
+  kubectl create secret generic vllm-api-key -n "${KAGENT_NS}" \
+    --from-literal=VLLM_API_KEY="${VLLM_API_KEY}"
 fi
 
 log "kagent ${KAGENT_VERSION}"
