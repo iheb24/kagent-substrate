@@ -113,7 +113,7 @@ origins). If you have your own DNS name in front of `vllm-gke`, set
 `VLLM_BASE_URL` instead.
 
 Then deploys the TEI embedding server and the custom MCP server, and applies
-the ModelConfigs (`Qwen/Qwen2.5-Coder-14B-Instruct-AWQ` on `vllm-gke`),
+the ModelConfigs (`Qwen/Qwen2.5-14B-Instruct-AWQ` on `vllm-gke`),
 RemoteMCPServer, Harness (long-term memory on), AgentTemplate, and Agent. The
 snapshot bucket name is substituted from the Terraform output, so no
 project-specific value is committed.

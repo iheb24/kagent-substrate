@@ -2,7 +2,7 @@
 
 > End-to-end self-hosted agentic runtime on GKE: **kagent 1.0 + Agent Substrate**
 > consuming a self-hosted **vLLM** inference stack from
-> [vllm-gke](https://github.com/iheb24/vllm-gke) (`Qwen/Qwen2.5-Coder-14B-Instruct-AWQ`).
+> [vllm-gke](https://github.com/iheb24/vllm-gke) (`Qwen/Qwen2.5-14B-Instruct-AWQ`).
 > Everything in the agentic runtime deploys from this repo — a minimal CPU-only
 > GKE cluster (Kubernetes ≥ 1.37), the platform, and the demo workloads — wired
 > to `vllm-gke` over a static Cloud NAT IP with gateway IP allowlisting.

@@ -6,7 +6,7 @@ metadata:
 spec:
   apiKeySecret: vllm-api-key
   apiKeySecretKey: VLLM_API_KEY
-  model: Qwen/Qwen2.5-Coder-14B-Instruct-AWQ
+  model: Qwen/Qwen2.5-14B-Instruct-AWQ
   provider: OpenAI
   openAI:
     baseUrl: http://vllm-upstream.kagent.svc.cluster.local/v1
